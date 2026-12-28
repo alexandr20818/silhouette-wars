@@ -32,6 +32,8 @@ The shape you draw is your order. Changing a single cell can alter who wins a cl
 
 ## Credits and AI use
 
+Developed by **Kr1ater** and **alexandr20818**.
+
 The player concept, creative direction and playtesting guided an AI-assisted build. OpenAI ChatGPT and Codex helped design and implement the systems, interface, networking and tests. The project uses OpenAI ImageGen for the ink artwork and portraits, OpenAI Sound for an original score, and browser Web Audio for procedural effects. The in-game opponents use local rules and tactical search. Playing requires no AI account or model calls.
 
 Golos Text by The Golos Text Project Authors and Protest Revolution by The Protest Project Authors are included under the SIL Open Font License 1.1. Both license texts are bundled with the game.

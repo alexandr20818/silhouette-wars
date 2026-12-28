@@ -17,7 +17,7 @@ if (['ru', 'en'].includes(language)) {
   url.searchParams.delete('lang');
   try { history.replaceState(null, '', url); } catch {}
 }
-export const ru = (['ru', 'en'].includes(language) ? language : read('language', location.protocol === 'file:' ? 'ru' : 'en')) === 'ru',
+export const ru = (['ru', 'en'].includes(language) ? language : read('language', 'en')) === 'ru',
   t = (en, ruText) => (ru ? ruText : en);
 document.documentElement.lang = ru ? 'ru' : 'en';
 let enabled = read('sound', true),

@@ -179,6 +179,7 @@ bind('credits', () =>
   popup(
     t('Credits', 'Авторы'),
     '<h2>Silhouette Wars</h2><p>AI Browser Game Jam 6 · SHAPE UP</p><p>' +
+      t('Developed by', 'Разработчики') + '<br><strong>Kr1ater · alexandr20818</strong></p><p>' +
       t(
         'Design and programming with OpenAI ChatGPT and Codex. Artwork with OpenAI ImageGen. Original score with OpenAI Sound. Effects synthesized with Web Audio.',
         'Дизайн и код с OpenAI ChatGPT и Codex. Графика с OpenAI ImageGen. Оригинальная музыка с OpenAI Sound. Эффекты на Web Audio.',
