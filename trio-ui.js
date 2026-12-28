@@ -1,6 +1,7 @@
-import { t, ru, fx, music } from './sound.js';
+import { t, ru, fx, music, musicControl } from './sound.js';
 import { shape } from './words.js';
 import { endpoint, inviteURL } from './network.js';
+document.querySelector('#guide .dialog-heading').insertAdjacentHTML('afterend', musicControl());
 const translations = {
   'Три клана': 'Three clans',
   'Главное меню': 'Main menu',
@@ -107,6 +108,8 @@ let moves = {},
   example = [],
   locked = [],
   cover = false;
+let shownTurn = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const done = () => s.winners.length > 0;
 const editable = () => s && !cover && !done() && !locked.includes(p);
 function updateTime() {
@@ -160,6 +163,8 @@ function paint() {
         .join(' / ')
     : i18n('До 15 очков · Корона +2, маяк +1. Повторите образец в любом повороте или отражении.');
   const recent = new Set(last ? Object.values(last.moves).flat() : []);
+  const reveal = !cover && last && last.turn !== shownTurn;
+  if(!cover) shownTurn=last?.turn || 0;
   nodes.forEach((g, i) => {
     const owner = s.board[i],
       crater = s.craters.includes(i);
@@ -179,6 +184,15 @@ function paint() {
         .filter(Boolean)
         .join(' '),
     );
+    if(reveal && recent.has(i) && !reduced.matches) {
+      const clash=sides.filter(k=>last.moves[k].includes(i)).length>1;
+      const rim=g.querySelector('.hex-inner');
+      rim.animate([
+        {transform:'scale(.25)',opacity:0},
+        {transform:'scale(1)',stroke:'#fff4bd',strokeWidth:5,opacity:1,offset:.28},
+        {transform:clash?'scale(1.7)':'scale(1.17)',stroke:crater?'#63211a':'#ffba48',opacity:0}
+      ],{duration:clash?820:570,delay:35*(i%5),easing:'ease-out'});
+    }
     g.lastChild.textContent = crater ? '×' : homes[i] ? '♜' : points[i] === 2 ? '♛' : points[i] ? '◆' : '';
   });
   const check = inspect(s, p, picked);

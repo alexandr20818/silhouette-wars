@@ -1,4 +1,4 @@
-import { botPlan, botShift, defaults } from './match.js';
+import { botPlan, botShift, defaults, visiblePlan, soloRules } from './match.js';
 import { createInitialState, resolveTurn, createRng, playerView, validateMove } from './engine.js';
 import { botOrder } from './bot.js';
 import assert from 'node:assert/strict';
@@ -15,11 +15,12 @@ for (let i = 0; i < count; i++) {
   let rng = createRng(j + 1738),
     s = createInitialState({
       ...defaults,
+      ...soloRules,
       seed: j,
       map: ['valley', 'river', 'pass'][j % 3],
-      generalA: ['akira', 'tomoe', 'ren'][j % 3],
-      generalB: ['tomoe', 'akira', 'ren'][j % 3],
-      vpToWin: Number(process.argv[3] || defaults.vpToWin),
+      generalA: ['akira', 'tomoe', 'ren'][Math.floor(j / 3) % 3],
+      generalB: ['tomoe', 'ren', 'akira'][Math.floor(j / 3) % 3],
+      vpToWin: Number(process.argv[3] || soloRules.vpToWin),
     });
   if (rev) [s.config.generalA, s.config.generalB] = [s.config.generalB, s.config.generalA];
   let level = j % 2 ? 'tactical' : 'predictor';
@@ -30,14 +31,8 @@ for (let i = 0; i < count; i++) {
       b = plans.B;
     const shift = (p, m, n) => {
       let v = playerView(s, p);
-      return botShift(
-        v,
-        p,
-        m,
-        n.filter((x) => !v.cells.find((c) => c.q === x.q && c.r === x.r).hidden),
-        level,
-        rng,
-      );
+      const { other, otherClass } = visiblePlan(s, p, n);
+      return botShift(v, p, m, other, level, rng, otherClass);
     };
     let x, y;
     if (rev) {
@@ -51,7 +46,7 @@ for (let i = 0; i < count; i++) {
     turns++;
     shifted += Number(x !== a) + Number(y !== b);
     evolved += x.length + y.length - 10;
-    let r = resolveTurn(s, x, y, { A: botOrder(s, 'A', x), B: botOrder(s, 'B', y) });
+    let r = resolveTurn(s, x, y, { A: botOrder(s, 'A', a), B: botOrder(s, 'B', b) });
     s = r.nextState;
     skills += Object.values(r.events.skills).filter(Boolean).length;
     assert(s.turn <= 12);

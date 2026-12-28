@@ -35,12 +35,15 @@ const client = [
   'board.js',
   'match.js',
   'missions.js',
+  'campaign.js',
+  'chronicle.js',
+  'atlas.js',
   'words.js',
   'app.js',
   'trio.js',
   'trio-ui.js',
   ...readdirSync('assets')
-    .filter((n) => /\.(mp3|png|woff2|txt)$/.test(n))
+    .filter((n) => /\.(mp3|png|jpg|woff2|txt)$/.test(n))
     .map((n) => 'assets/' + n),
 ];
 // Small, deterministic ZIP archives with portable, relative UTF-8 paths.

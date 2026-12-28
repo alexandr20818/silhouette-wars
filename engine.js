@@ -1,3 +1,4 @@
+import { applyBoss } from './campaign.js';
 import { newArt, canEvolve, finishArts, repair, reshape } from './arts.js';
 /**
  * engine.js — Pure deterministic WEGO core engine for Hexagonal Silhouette Wars.
@@ -62,6 +63,8 @@ export const CONTROL_POINTS = Object.freeze([
 
 export const MAPS = {
   blitz: { name: 'Blitz', points: CONTROL_POINTS.map((cp) => ({ ...cp, q: cp.q ? Math.sign(cp.q) * 2 : 0 })) },
+  peak: { name: 'Облачный пик', points: CONTROL_POINTS.map((c,i)=>i?{...c,r:i===1?1:-1}:c) },
+  palace: { name: 'Бумажная столица', points: CONTROL_POINTS },
   valley: { name: 'Долина', detail: 'Открытый центр и два маяка на одной линии.', points: CONTROL_POINTS },
   pass: {
     name: 'Перевал',
@@ -94,6 +97,9 @@ export const GENERALS = {
 };
 
 function terrainAt(map, q, r) {
+  if (map === 'peak' && ['-3,2','-2,1','-1,-1','3,-2','2,-1','1,1','0,3','0,-3'].includes(hexKey(q,r))) return 'mountain';
+  if (map === 'palace' && Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===2 &&
+      !['2,0','-2,0','-1,2','1,-2'].includes(hexKey(q,r))) return 'mountain';
   if (map === 'river' && !r) return [0, 3, -3].includes(q) ? 'bridge' : 'river';
   if (map === 'pass' && ['-2,1', '2,-1', '-1,-1', '1,1', '2,2', '-2,-2', '3,-3', '-3,3'].includes(hexKey(q, r)))
     return 'mountain';
@@ -230,6 +236,14 @@ export function createInitialState(configOverrides = {}) {
     };
   });
 
+  if (config.forwardStart && !config.blitz) {
+    for (const sign of [1, -1]) {
+      for (const [q, r] of [[-2, 4], [-1, 3]]) {
+        const c = getCell(cells, q * sign, r * sign);
+        if (!c.blocked) c.owner = sign === 1 ? 'A' : 'B';
+      }
+    }
+  }
   return {
     turn: 1,
     phase: 'PLANNING', // 'PLANNING' | 'FINISHED'
@@ -238,7 +252,7 @@ export function createInitialState(configOverrides = {}) {
     vp: { A: 0, B: 0 },
     lastMove: { A: null, B: null }, // { cells: [{q,r}], shapeClass, shapeName }
     history: [],
-    art: { A: newArt(), B: newArt() },
+    art: { A: { ...newArt(), seals: config.encounter%4===3 && config.ally===2 ? 1 : 0 }, B: newArt() },
     eclipse: false,
     spent: { A: false, B: false },
     chain: { A: [], B: [] },
@@ -561,6 +575,20 @@ export function findSpearPierceTarget(boardCells, player, moveCells) {
   return candidates[0];
 }
 
+// The dragon points from a neighboring core hex through VI. Only one enemy is hit.
+export function dragonTarget(board, player, move) {
+  const tip = move[5];
+  if (!tip || getCell(board, tip.q, tip.r)?.owner !== player) return null;
+  const targets = move.slice(0, 5).filter(c => hexDistance(c, tip) === 1)
+    .map(c => getCell(board, 2 * tip.q - c.q, 2 * tip.r - c.r))
+    .filter(c => c?.owner === getOpponent(player) && !move.some(x => hexDistance(x, c) === 0));
+  const rank = c => (getHomeBaseOwner(c.q, c.r) ? 4 : 0) + (c.point?.vp || 0);
+  const hit = targets.sort((a,b) => rank(b) - rank(a) ||
+    symmetricHorizontalOrder(player,a.q,a.r) - symmetricHorizontalOrder(player,b.q,b.r) ||
+    forwardProgress(player, b.r) - forwardProgress(player, a.r))[0];
+  return hit ? { q: hit.q, r: hit.r, from: tip } : null;
+}
+
 /**
  * Determine PINCER Envelop targets on the 6-neighbor hex grid.
  * Any neutral or unfortified enemy hex (non-crater) with:
@@ -568,7 +596,7 @@ export function findSpearPierceTarget(boardCells, player, moveCells) {
  *   - at least 3 of those neighbors belonging to this turn's PINCER silhouette
  * (captures C/Hook/S/Y pockets standalone, and U/Tripod pockets anchored along friendly territory!).
  */
-export function findPincerEnvelopTargets(boardCells, player, moveCells) {
+export function findPincerEnvelopTargets(boardCells, player, moveCells, evolved = false) {
   const moveOwnedSet = new Set();
   for (const c of moveCells) {
     const cell = getCell(boardCells, c.q, c.r);
@@ -586,7 +614,7 @@ export function findPincerEnvelopTargets(boardCells, player, moveCells) {
     }
   }
 
-  const targets = [];
+  const targets = [], extra = [];
   for (const k of candidates) {
     const [qs, rs] = k.split(',');
     const q = Number(qs);
@@ -608,9 +636,17 @@ export function findPincerEnvelopTargets(boardCells, player, moveCells) {
 
     if (ownedNeighbors >= 4 && silhouetteNeighbors >= 3) {
       targets.push({ q, r });
+    } else if (evolved && moveCells.length === 6 && silhouetteNeighbors >= 3 && moveOwnedSet.has(hexKey(moveCells[5].q, moveCells[5].r)) &&
+               hexDistance(cell, moveCells[5]) === 1) {
+      extra.push(cell);
     }
   }
-
+  // The scorpion can close one three-sided pocket next to VI.
+  const score = c => (c.point?.vp || 0) * 3 + Number(!!c.owner);
+  const bonus = extra.sort((a, b) => score(b) - score(a) ||
+    forwardProgress(player,b.r) - forwardProgress(player,a.r) ||
+    symmetricHorizontalOrder(player,a.q,a.r) - symmetricHorizontalOrder(player,b.q,b.r))[0];
+  if (bonus) targets.push({q: bonus.q, r: bonus.r});
   return targets;
 }
 
@@ -650,7 +686,8 @@ export function getPassivePreview(state, player, moveCells, shapeClass) {
         cell.fortified = false;
       }
     }
-    const target = findSpearPierceTarget(sim, player, moveCells);
+    const target = (state.config.spiritPowers && dragonTarget(sim, player, moveCells)) ||
+      findSpearPierceTarget(sim, player, moveCells);
     if (target) {
       const readyText =
         enemyHits >= 2
@@ -688,7 +725,7 @@ export function getPassivePreview(state, player, moveCells, shapeClass) {
         cell.fortified = false;
       }
     }
-    const targets = findPincerEnvelopTargets(sim, player, moveCells);
+    const targets = findPincerEnvelopTargets(sim, player, moveCells, state.config.spiritPowers && moveCells.length === 6);
     return {
       cells: targets.map((t) => ({ q: t.q, r: t.r, type: 'ENVELOP' })),
       summary:
@@ -735,6 +772,17 @@ export function computeSuppliedCells(boardCells, player) {
  * Pure deterministic turn resolution on the hexagonal board.
  * resolveTurn(state, moveA, moveB) -> { nextState, events }
  */
+// For local previews only, a known plan or a quiet opponent. Never place a made-up enemy order.
+const quiet = Symbol('no opposing formation');
+export function previewVoids(state, player, move, other = [], skill = false) {
+  if (!state.config.arts || state.config.fog || state.eclipse || !validateMove(state, player, move).valid) return [];
+  const foe = other.length ? other : quiet;
+  const [a, b] = player === 'A' ? [move, foe] : [foe, move];
+  const { nextState } = resolveTurn(state, a, b, { [player]: skill });
+  const known = state.art[player].pockets.length;
+  return nextState.art[player].pockets.slice(known).filter(id => !id.includes(',')).map(id => state.cells[+id]);
+}
+
 export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
   if (state.phase === 'FINISHED') {
     return { nextState: cloneState(state), events: { alreadyFinished: true } };
@@ -745,8 +793,8 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
 
   const autoA = !validateMove(state, 'A', rawMoveA).valid;
   const autoB = !validateMove(state, 'B', rawMoveB).valid;
-  const moveA = autoA ? autoCompleteMove(state, 'A', rawMoveA) : rawMoveA.map((c) => ({ q: c.q, r: c.r }));
-  const moveB = autoB ? autoCompleteMove(state, 'B', rawMoveB) : rawMoveB.map((c) => ({ q: c.q, r: c.r }));
+  const moveA = rawMoveA === quiet ? [] : autoA ? autoCompleteMove(state, 'A', rawMoveA) : rawMoveA.map((c) => ({ q: c.q, r: c.r }));
+  const moveB = rawMoveB === quiet ? [] : autoB ? autoCompleteMove(state, 'B', rawMoveB) : rawMoveB.map((c) => ({ q: c.q, r: c.r }));
 
   const clsA = classifyPentahex(moveA.slice(0, 5));
   const clsB = classifyPentahex(moveB.slice(0, 5));
@@ -760,6 +808,7 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
   for (let i = 0; i < board.length; i++) {
     board[i].crater = false;
     board[i].fortified = false;
+    if (board[i].shell) delete board[i].shell;
   }
 
   // 1. Partition into overlap vs free hexes
@@ -944,7 +993,7 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
           events.skills[player] !== 'akira' &&
           config.fortifyBlocksNonSpear &&
           preCell.fortified &&
-          shapeClass !== SHAPE_CLASSES.SPEAR;
+          (preCell.shell || shapeClass !== SHAPE_CLASSES.SPEAR);
         if (blockedByArmor) {
           const cell = getCell(board, c.q, c.r);
           cell.owner = opp;
@@ -972,6 +1021,7 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
         const cell = getCell(board, c.q, c.r);
         if (cell.owner === player && !cell.crater) {
           cell.fortified = true;
+          if (config.spiritPowers && c === moveCells[5]) cell.shell = true;
           if (config.homeBaseBastion && getHomeBaseOwner(c.q, c.r) === player) {
             cell.bastion = true;
           }
@@ -983,17 +1033,18 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
     applyShieldFortify('B', classB, moveB);
 
     // 4b. Compute SPEAR Pierce & PINCER Envelop simultaneously
-    const pierceTargetA =
-      classA === SHAPE_CLASSES.SPEAR && (events.clashWinner === 'A' || events.enemyHits.A >= 2)
-        ? findSpearPierceTarget(board, 'A', moveA)
-        : null;
-    const pierceTargetB =
-      classB === SHAPE_CLASSES.SPEAR && (events.clashWinner === 'B' || events.enemyHits.B >= 2)
-        ? findSpearPierceTarget(board, 'B', moveB)
-        : null;
-
-    const envelopA = classA === SHAPE_CLASSES.PINCER ? findPincerEnvelopTargets(board, 'A', moveA) : [];
-    const envelopB = classB === SHAPE_CLASSES.PINCER ? findPincerEnvelopTargets(board, 'B', moveB) : [];
+    const pierce = (p, cls, m) => {
+      if (cls !== SHAPE_CLASSES.SPEAR) return null;
+      const target = config.spiritPowers && dragonTarget(board, p, m);
+      if (target) return target;
+      return events.clashWinner === p || events.enemyHits[p] >= 2 ? findSpearPierceTarget(board, p, m) : null;
+    };
+    const pierceTargetA = pierce('A', classA, moveA);
+    const pierceTargetB = pierce('B', classB, moveB);
+    const envelop = (p, cls, m) => cls === SHAPE_CLASSES.PINCER
+      ? findPincerEnvelopTargets(board, p, m, config.spiritPowers && m.length === 6) : [];
+    const envelopA = envelop('A', classA, moveA);
+    const envelopB = envelop('B', classB, moveB);
 
     if (pierceTargetA) {
       captureOrCrack(pierceTargetA.q, pierceTargetA.r, 'A');
@@ -1088,6 +1139,8 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
     }
 
   if (config.arts) finishArts(state, nextState, events);
+  for (const c of board) if (c.shell && !c.fortified) delete c.shell;
+  if (rawMoveA === quiet || rawMoveB === quiet) return { nextState, events };
   const cpOwners = MAPS[config.map].points.map((cp) => ({
     cp,
     owner: getCell(board, cp.q, cp.r).owner,
@@ -1106,6 +1159,7 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
     }
   }
 
+  if (config.encounter%4===3) applyBoss(state,nextState,events);
   nextState.vp.A += events.vpGained.A;
   nextState.vp.B += events.vpGained.B;
   events.vpTotal = { A: nextState.vp.A, B: nextState.vp.B };
@@ -1198,7 +1252,16 @@ export function resolveTurn(state, rawMoveA, rawMoveB, orders = {}) {
   events.winReason = winReason;
 
   nextState.history.push({
+    ...(events.boss ? { boss:events.boss } : {}),
     art: events.art,
+    clashes: events.overlapOutcomes,
+    points: cpOwners.map(({ cp, owner }) => ({ q: cp.q, r: cp.r, vp: cp.vp, owner })),
+    domination: events.domination,
+    lanterns: Object.fromEntries(['A','B'].map(p => [p, board.filter(c => c.lantern && c.owner === p).length])),
+    armor: Object.fromEntries(['A','B'].map(p => [p, events['move'+p].filter(c => {
+      const tile = getCell(board, c.q, c.r);
+      return tile.owner === p && tile.fortified;
+    }).length])),
     broken: {
       A: events.armorBroken.A.length + events.bastionCracked.A.length,
       B: events.armorBroken.B.length + events.bastionCracked.B.length,
@@ -1255,7 +1318,7 @@ export function playerView(state, side) {
   const cells = state.cells.map((c) => {
     if (c.blocked || c.crater || c.point || getHomeBaseOwner(c.q, c.r) || own.some((a) => hexDistance(a, c) <= 2))
       return c;
-    return { ...c, hidden: true, owner: null, fortified: false, isolatedTurns: 0 };
+    return { ...c, hidden: true, owner: null, fortified: false, shell: false, isolatedTurns: 0 };
   });
   const opp = getOpponent(side);
   const lastMove = { ...state.lastMove };
@@ -1264,7 +1327,11 @@ export function playerView(state, side) {
       ...lastMove[opp],
       cells: lastMove[opp].cells.filter((c) => !getCell(cells, c.q, c.r).hidden),
     };
-  const history = state.history.map(({ moveA, moveB, ...summary }) => summary);
+  const history = state.history.map(({ moveA, moveB, traces, clashes, ...summary }) => ({
+    ...summary,
+    clashes: clashes?.filter(c => !getCell(cells, c.q, c.r).hidden),
+    traces: traces && { [side]: traces[side] },
+  }));
   return { ...state, cells, lastMove, history };
 }
 

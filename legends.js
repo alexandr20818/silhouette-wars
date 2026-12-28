@@ -2,7 +2,7 @@ import { read, save, t, fx } from './sound.js';
 import { legend, shape, names, skills } from './words.js';
 import { FREE_PENTAHEXES, CLASS_META } from './classifier.js';
 import { mini } from './board.js';
-import { trials, daily } from './puzzles.js';
+import { trials, daily, forms, puzzle } from './puzzles.js';
 const $ = (id) => document.getElementById(id);
 const classes = Object.keys(CLASS_META);
 const print = (cl) => '<i aria-hidden="true" class="spirit ' + cl + '"></i>';
@@ -50,7 +50,10 @@ export function register(s, p) {
   const news = [];
   if (s.config.trial) {
     if (s.winner === p) {
-      if (!stats.solved.includes(s.config.trial)) stats.solved.push(s.config.trial);
+      if (!stats.solved.includes(s.config.trial)) {
+        stats.solved.push(s.config.trial);
+        if (s.config.trial === 'form2') news.push(t('Three forms', 'Три формы'));
+      }
       if (s.config.daily && !stats.days.includes(s.config.daily)) stats.days.push(s.config.daily);
     }
   } else {
@@ -69,6 +72,9 @@ export function register(s, p) {
   save('codex-v1', stats);
   return news;
 }
+export const nextForm = () => forms.find(f => !stats.solved.includes(f.id)) || forms[0];
+export const firstVisit = () => !stats.battles && !read('trained', false);
+export const inviteVoid = () => stats.battles === 1 && !stats.solved.includes('void');
 export function archive(popup) {
   const deck = classes
     .map(
@@ -80,8 +86,8 @@ export function archive(popup) {
         ' · ' +
         shape(c) +
         '</b><small>' +
-        t('Beats ', 'Побеждает ') +
-        shape(CLASS_META[c].beats) +
+        t('Beats ', 'Сильнее, чем ') +
+        shape(CLASS_META[c].beats).toLowerCase() +
         '</small></div>',
     )
     .join('');
@@ -115,7 +121,11 @@ export function archive(popup) {
   ).join('');
   popup(
     t('Clan scroll', 'Свиток клана'),
-    '<div class="sheets">' +
+    '<h3>' + t('One line, three forms', 'Один строй, три формы') + '</h3>' +
+      '<div class="imprints">' + forms.map((f,i) =>
+        '<span class="' + (stats.solved.includes(f.id) ? 'earned' : '') + '">' +
+        mini(puzzle(f.id).answer) + shape(classes[i]) + '</span>').join('') + '</div>' +
+      '<div class="sheets">' +
       deck +
       '</div><h3>' +
       t('Battle honors', 'Знаки отличия') +
@@ -154,7 +164,7 @@ export function tasks(popup, start) {
       t(...x.goal) +
       '</small></span>›</button>';
   popup(
-    t('One-turn trials', 'Задачи за один ход'),
+    t('Trials', 'Задачи'),
     '<button id="today" class="brush">' +
       t('Daily challenge', 'Задача дня') +
       ' · ' +
@@ -166,8 +176,12 @@ export function tasks(popup, start) {
         'Красный ход известен. Найди ответ без таймера.',
       ) +
       '</p>' +
+      '<button class="quest" id="three-forms"><b>◆</b><span>' + t(...forms[0].name) +
+      '<small>' + forms.filter(f => stats.solved.includes(f.id)).length +
+      t(' / 3 · Change only the fifth hex', ' / 3 · Меняй только пятую клетку') + '</small></span>›</button>' +
       trials.map(row).join(''),
   );
+  $('three-forms').onclick = () => start(nextForm().id);
   $('today').onclick = () => start(d.id, d);
   document.querySelectorAll('[data-task]').forEach((b) => (b.onclick = () => start(b.dataset.task)));
 }
@@ -205,29 +219,13 @@ export function spirits(s, p, phase, cl, enemy) {
         '">' +
         print(cls) +
         '<span>' +
-        legend[cls] +
+        shape(cls) + ' · ' + legend[cls] +
         '</span></div>'
       : '';
   box.className = clash ? 'duelling' : showdown ? 'marching' : 'forming';
   box.innerHTML = render(a, 'A') + render(b, 'B');
   if (clash) {
     $('game-stage').classList.add('impact');
-    box.insertAdjacentHTML(
-      'beforeend',
-      '<div class="spray">' +
-        Array.from(
-          { length: 26 },
-          (_, i) =>
-            '<i style="--spin:' +
-            i * 137 +
-            'deg;--reach:' +
-            (45 + (i % 7) * 17) +
-            'px;--dot:' +
-            (3 + (i % 6)) +
-            'px"></i>',
-        ).join('') +
-        '</div>',
-    );
     stop = setTimeout(() => fx('clang'), 330);
   } else if (cl) fx(cl);
 }

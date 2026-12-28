@@ -10,13 +10,20 @@ import {
   autoCompleteMove,
 } from './engine.js';
 import { CLASS_META, classifyPentahex } from './classifier.js';
-import { chooseBotMove, botOrder } from './bot.js';
+import { chooseBotMove, botOrder, outcomeScore } from './bot.js';
 import { canEvolve, shared } from './arts.js';
 import { initial, puzzle, outcome } from './puzzles.js';
 import { lessons } from './missions.js';
 
 const sides = ['A', 'B'];
-export const defaults = { arts: true, shifting: true, vpToWin: 12, turnTimerSec: 12, seed: 0 };
+export const defaults = { arts: true, spiritPowers: true, shifting: true, vpToWin: 12, turnTimerSec: 12, seed: 0 };
+export const soloRules = { forwardStart: true, vpToWin: 9 };
+export function phaseTime(s, phase) {
+  const { untimed, gentleStart, blitz, turnTimerSec } = s.config;
+  if (untimed || (gentleStart && s.turn === 1)) return 0;
+  if (gentleStart && s.turn === 2) return phase === 'plan' ? 18 : 6;
+  return phase === 'plan' ? turnTimerSec : blitz ? 3 : 4;
+}
 const coords = ({ q, r }) => ({ q, r });
 export const lessonMove = (i) => lessons[i].cells.map(([q, r]) => ({ q, r }));
 export function shiftOK(original, m) {
@@ -44,11 +51,42 @@ export function botPlan(s, p, level, rng = Math.random) {
     )[0] || m
   );
 }
-export function botShift(s, p, m, other, level, rng = Math.random) {
-  if (level === 'easy' || !shared(m, other) || other.length < 5 || rng() < (level === 'tactical' ? 0.45 : 0.16))
-    return m;
-  const cls = (x) => classifyPentahex(x.slice(0, 5)).shapeClass,
-    target = CLASS_META[cls(other)].losesTo;
+export function visiblePlan(s, p, m) {
+  const { cells } = playerView(s, p);
+  const seen = c => !getCell(cells, c.q, c.r).hidden;
+  const core = m.slice(0, 5);
+  return {
+    other: m.filter(seen),
+    otherClass: core.every(seen) ? classifyPentahex(core).shapeClass : null,
+  };
+}
+export function botShift(s, p, m, other, level, rng = Math.random,
+    enemy = classifyPentahex(other.slice(0, 5)).shapeClass) {
+  const line = move => move?.length === 5 && move.every(c => !c.r && Math.abs(c.q) <= 2);
+  const repeat = s.config.blitz && line(other) && line(s.lastMove[getOpponent(p)]?.cells);
+  const boss=p==='B' && s.config.encounter%4===3;
+  // The bot locks its shift before the human edits. Only simulate complete
+  // public plans. With partial visibility, use the visible class counter below.
+  if (level==='master' && !s.cells.some(c=>c.hidden) && validateMove(s,getOpponent(p),other).valid) {
+    const order=botOrder(s,p,m);
+    let best=m, score=outcomeScore(s,p,m,other,order);
+    for(let i=0;i<5;i++){
+      const base=m.slice(0,5).filter((_,j)=>j!==i);
+      for(const n of options(s,p,base)){
+        if(shared(m,[n.at(-1)])) continue;
+        const next=m.slice();
+        next[i]=n.at(-1);
+        if(!validateMove(s,p,next).valid) continue;
+        const value=outcomeScore(s,p,next,other,order);
+        if(value>score){score=value;best=next}
+      }
+    }
+    return best;
+  }
+  const skip = level==='master' ? 0 : boss ? (level==='tactical' ? .34 : .08) : level === 'tactical' ? (repeat ? 0.25 : 0.45) : 0.16;
+  if (level === 'easy' || !shared(m, other) || !CLASS_META[enemy] || rng() < skip) return m;
+  const cls = x => classifyPentahex(x.slice(0, 5)).shapeClass,
+    target = CLASS_META[enemy].losesTo;
   if (cls(m) === target) return m;
   const candidates = [];
   for (let i = 0; i < 5; i++) {
@@ -107,10 +145,6 @@ export class Duel {
     clearTimeout(this.timer);
     this.phase = 'closed';
   }
-  visible(p, m) {
-    const cells = playerView(this.state, p).cells;
-    return m.filter((c) => !getCell(cells, c.q, c.r).hidden);
-  }
   begin(phase) {
     const s = this.state;
     this.phase = phase;
@@ -133,22 +167,24 @@ export class Duel {
       else if (phase === 'plan') {
         this.locks.B = botPlan(s, 'B', this.ai);
         this.orders.B = botOrder(s, 'B', this.locks.B);
-      } else
-        this.locks.B = botShift(playerView(s, 'B'), 'B', this.plans.B, this.visible('B', this.plans.A), this.ai);
+      } else {
+        const { other, otherClass } = visiblePlan(s, 'B', this.plans.A);
+        this.locks.B = botShift(playerView(s, 'B'), 'B', this.plans.B, other, this.ai, Math.random, otherClass);
+      }
     }
-    const time = s.config.untimed ? 0 : phase === 'plan' ? s.config.turnTimerSec : s.config.blitz ? 3 : 4;
+    const time = phaseTime(s, phase);
     if (time) this.timer = setTimeout(() => this.finishPhase(), time * 1000);
     for (const p of sides) {
       if (this.ai && p === 'B') continue;
-      const m = this.plans[getOpponent(p)];
+      const m = this.task && (!this.lesson || phase === 'shift') ? this.task.rival : this.plans[getOpponent(p)];
       this.send(p, {
         type: 'PHASE',
         phase,
         side: p,
         state: playerView(s, p),
         time,
-        own: this.plans[p] || [],
-        other: this.task && (!this.lesson || phase === 'shift') ? this.task.rival : m ? this.visible(p, m) : [],
+        own: this.plans[p] || this.task?.fixed || [],
+        ...visiblePlan(s, p, m || []),
       });
     }
   }
@@ -168,6 +204,7 @@ export class Duel {
     )
       return;
     const m = move.map(coords);
+    if (this.task?.fixed.length && shared(this.task.fixed, m) !== this.task.fixed.length) return;
     if (phase === 'shift' && !shiftOK(this.plans[p], m)) return;
     const valid = validateMove(s, p, m).valid;
     if (phase === 'shift' && !valid) return;
@@ -198,6 +235,12 @@ export class Duel {
     h.shifted = Object.fromEntries(
       sides.map((p) => [p, !!this.plans[p] && shared(this.plans[p], this.locks[p]) < this.plans[p].length]),
     );
+    h.traces = {};
+    for (const p of sides) if (h.shifted[p]) {
+      const from = this.plans[p].find(c => !shared([c], this.locks[p]));
+      const to = this.locks[p].find(c => !shared([c], this.plans[p]));
+      if (from && to) h.traces[p] = { from, to };
+    }
     if (this.task) this.state.winner = outcome(this.state) ? 'A' : 'B';
     this.phase = this.state.winner ? 'end' : 'reveal';
     for (const p of sides)
@@ -205,4 +248,38 @@ export class Duel {
         this.send(p, { type: 'PHASE', phase: this.phase, side: p, state: playerView(this.state, p), time: 0 });
     if (this.phase === 'reveal') this.timer = setTimeout(() => this.start(), 2050);
   }
+}
+
+// A legal completion may reconnect two separate parts of a lifted formation.
+export function completions(s, p, draft, original = [], lift = -1) {
+  if (lift < 0 ? draft.length !== 4 : draft.length !== original.length - 1) return [];
+  const out = [];
+  for (const c of s.cells) {
+    if (c.blocked || c.crater || shared(draft, [c]) || !draft.some(n => hexDistance(n, c) === 1)) continue;
+    const move = draft.slice();
+    move.splice(lift < 0 ? draft.length : lift, 0, coords(c));
+    if (lift >= 0 && !shiftOK(original, move)) continue;
+    const result = validateMove(s, p, move);
+    if (result.valid) out.push({ c, move, cls: result.classification.shapeClass });
+  }
+  return out;
+}
+
+export function counters(s, p, original, other, enemy) {
+  if (!CLASS_META[enemy] || !shared(original, other)) return [];
+  const overlap = original.filter(c => shared([c], other));
+  const priority = c => getCell(s.cells, c.q, c.r).point?.vp || 0;
+  const goal = overlap.sort((a,b) => priority(b) - priority(a))[0];
+  return original.flatMap((_, i) =>
+    completions(s, p, original.filter((_, j) => i !== j), original, i)
+      .filter(x => x.cls === CLASS_META[enemy].losesTo &&
+        shared(x.move, priority(goal) ? [goal] : other) && !shared(original, [x.c]))
+      .map(x => ({ ...x, lift: i })));
+}
+
+export function previousDraft(s, p) {
+  return (s.lastMove[p]?.cells || []).slice(0, 5).filter(c => {
+    const tile = getCell(s.cells, c.q, c.r);
+    return tile && !tile.blocked && !tile.crater;
+  }).map(coords);
 }

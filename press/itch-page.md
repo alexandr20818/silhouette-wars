@@ -1,6 +1,6 @@
 # Silhouette Wars · Shape Shift
 
-**Draw your army. Read your rival. Change one hex. Change the war.**
+**SHAPE UP. SHIFT ONE HEX. CHANGE THE WAR.**
 
 ## Short description
 
@@ -8,7 +8,7 @@ A simultaneous tactics game for one to three players. Turn a spear into a shield
 
 ## About the game
 
-You have twelve seconds to draw your army and four seconds to change your mind.
+Your first solo battle opens without a clock. Turn two gives you 18 seconds to draw and six to shift. From turn three, you have twelve seconds to draw your army and four seconds to change your mind.
 
 You and your opponent place five connected hexes in secret. When both formations appear, you can move a single hex. A spear can become a shield. A seemingly safe crown can become a trap. Your rival gets the same chance.
 
@@ -16,12 +16,12 @@ Each clash leaves a mark. Craters cool into golden seams. Surround a pocket of u
 
 ## How to play
 
-- Start with **Tutorial** for a guided counterattack at the crown. Choose **Solo** and open the commander settings for an untimed match.
+- Start with **First clash** or **Tutorial** for a guided counterattack at the crown. Choose **Solo** and open the commander settings for an untimed match.
 - Click or drag to draw. Tap a selected hex to erase it. Lock in, then move one hex or choose Hold. Enter confirms and Esc resets your selection.
 - Spear beats Shield. Shield beats Pincer. Pincer beats Spear.
-- Capture two enemy keeps with a supply line, or win on points. The crown pays two each turn. Each beacon pays one. The standard duel lasts ten turns with a possible tiebreaker.
+- Capture two enemy keeps with a supply line, or reach 9 points in Solo and 12 in Duel. The crown pays two each turn. Each beacon pays one. All three together pay five. The standard duel lasts ten turns with a possible tiebreaker.
 - Try **Blitz** for a five-turn duel on a smaller board. Eight seconds to draw, three to change your mind. The highest score wins, with territory as the tiebreaker.
-- Solve six one-turn puzzles and a rotating daily challenge in **Trials**. The red formation is fixed. Find a reply, or reveal a hint.
+- Solve six one-turn puzzles, the three-stage One Line, Three Forms challenge and a rotating daily challenge in **Trials**. The red formation is fixed. Find a reply, or reveal a hint.
 - Complete a full battle to add formations to your **Clan scroll**. Save your final board and best move as a PNG.
 - Lead a commander through five campaign battles or challenge a friend to a duel.
 - **Three Clans** has a separate ruleset. Match a rotating silhouette and hold all five hexes for two bonus points. Play against two bots or pass one device between three players.

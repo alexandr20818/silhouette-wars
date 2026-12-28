@@ -44,6 +44,7 @@ export function reshape(s) {
           fortified: false,
           crater: false,
           isolatedTurns: 0,
+          shell: false,
           gold: false,
           lantern: 0,
         });
@@ -76,7 +77,7 @@ export function repair(s, next, e) {
       const n = options[0];
       if (cls === 'SPEAR' && !n.point) {
         const beyond = board.find((x) => x.q === 2 * n.q - c.q && x.r === 2 * n.r - c.r);
-        if (beyond?.blocked && beyond.terrain !== 'ruin') {
+        if (beyond?.blocked && !beyond.barrier && beyond.terrain !== 'ruin') {
           beyond.blocked = false;
           beyond.terrain = 'bridge';
         }

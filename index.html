@@ -94,35 +94,36 @@
               <use href="#swash" transform="translate(500 0) scale(-1 1)" />
             </svg>
           </h1>
-          <div class="subtitle">SHAPE SHIFT</div>
+          <div class="subtitle">SHAPE UP · SHIFT ONE HEX</div>
 
+          <div id="campaign-options">
+            <button class="brush" id="march">
+              <svg><use href="#flag" /></svg>Сюжетная кампания</button>
+            <button id="province-open"></button>
+            <div id="challenge"></div>
+          </div>
+          <button id="return-story" data-mode="campaign" hidden>‹ Сюжетная кампания</button>
           <div class="tabs" role="group" aria-label="Режим игры">
-            <button data-mode="solo" aria-pressed="true">
+            <button data-mode="solo" aria-pressed="false">
               <svg><use href="#solo" /></svg>Против ИИ
-            </button>
-            <button data-mode="campaign" aria-pressed="false">
-              <svg><use href="#flag" /></svg>Кампания
             </button>
             <button data-mode="duo" aria-pressed="false">
               <svg><use href="#duo" /></svg>Вдвоём
             </button>
-            <a class="trio-link" href="./trio.html">Втроём</a>
+            <a class="trio-link" href="./trio.html"><svg viewBox="0 0 32 24" aria-hidden="true">
+              <circle cx="16" cy="7" r="4" />
+              <path d="M9 21v-2a7 6 0 0 1 14 0v2ZM23 3a4 4 0 0 1 0 8m2 3q5 1 5 7h-3M9 3a4 4 0 0 0 0 8m-2 3q-5 1-5 7h3" />
+            </svg>Втроём</a>
           </div>
 
           <div id="ruleset"><button data-rule="classic"></button><button data-rule="blitz"></button></div>
           <button id="setup-open" aria-haspopup="dialog"><span id="setup-text"></span> <b>›</b></button>
-          <div id="campaign-options" hidden>
-            <button id="province-open"></button>
-            <p id="province-info"></p>
-            <button class="brush" id="march">
-              <svg><use href="#flag" /></svg>В поход
-            </button>
-          </div>
-          <div id="solo-options">
+          <div id="solo-options" hidden>
             <div class="choices" role="group" aria-label="Сложность">
               <button data-bot="easy" aria-pressed="false"><i></i>Новичок</button>
               <button data-bot="tactical" aria-pressed="true"><i></i>Тактик</button>
               <button data-bot="predictor" aria-pressed="false"><i></i>Стратег</button>
+              <button data-bot="master" aria-pressed="false"><i></i>Мастер</button>
             </div>
             <button class="brush" id="btn-play-ai">
               <svg><use href="#swords" /></svg>Начать бой
@@ -181,6 +182,7 @@
             </button>
           </nav>
         </header>
+        <button id="boss-alert" hidden></button>
         <div id="status-banner" role="status" hidden>
           <span id="status-banner-text"></span>
           <div id="status-banner-actions"></div>
@@ -214,7 +216,7 @@
           </div>
         </div>
         <div id="tactical-bar">
-          <button id="hint" hidden></button> <button id="pattern"></button><span id="chain"></span>
+          <button id="recall" hidden></button><button id="hint" hidden></button> <button id="pattern"></button><span id="chain"></span>
           <button id="skill" aria-pressed="false"></button>
         </div>
         <div class="reveal-strip" id="reveal-strip" aria-live="polite"><span id="reveal-text"></span></div>
@@ -229,7 +231,7 @@
             <button class="brush" id="btn-lock-in" disabled title="Подтвердить (Enter или пробел)">
               Подтвердить
             </button>
-            <button id="banner" hidden></button><button id="more-tasks" hidden></button
+            <button id="follow-up" hidden></button><button id="banner" hidden></button><button id="more-tasks" hidden></button
             ><button data-review hidden>Повтор</button>
             <button id="next-stage" class="brush" hidden>Дальше</button>
             <button class="brush" id="btn-rematch" hidden>Ещё бой</button>
@@ -237,6 +239,7 @@
         </footer>
       </section>
     </main>
+    <div id="campaign-map" hidden></div>
     <dialog id="modal">
       <div class="dialogtop"><strong id="heading"></strong><button id="close">×</button></div>
       <div id="content"></div>

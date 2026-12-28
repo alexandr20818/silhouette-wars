@@ -1,14 +1,17 @@
 /**
- * bot.js — 3-level AI opponent for Hexagonal Silhouette Wars (R=5, 91 hexes).
+ * bot.js — 4-level AI opponent for Hexagonal Silhouette Wars (R=5, 91 hexes).
  *   Level 1 ('easy'):      Random valid pentahex with light Control Point bias.
  *   Level 2 ('tactical'):  Tactical greedy evaluator (VP, Base Breach/Defense, Armor, Passives, Supply Cut-off).
  *   Level 3 ('predictor'): Adaptive Counter-Predictor tracking opponent's last 3+ class choices + board incentives,
  *                          with ~15% exploration entropy.
  *
+ *   Level 4 (master): Simulate simultaneous replies and optimize the final shift.
+ *
  * Precomputes all legal board placements of all 186 fixed pentahexes on the 91-hex arena
  * for blazingly fast, zero-bias stratified sampling across SPEAR / SHIELD / PINCER.
  */
 
+import { forecast, storyBias } from './campaign.js';
 import {
   SHAPE_CLASSES,
   CLASS_META,
@@ -24,6 +27,7 @@ import {
   HOME_BASES,
   MAPS,
   playerView,
+  resolveTurn,
   hexIndex,
   getCell,
   getOpponent,
@@ -41,6 +45,7 @@ import {
 export const BOT_LEVELS = Object.freeze({
   easy: { id: 'easy', level: 1, name: 'L1 Easy (Random)' },
   tactical: { id: 'tactical', level: 2, name: 'L2 Tactical' },
+  master: { id: 'master', level: 4, name: 'L4 Master' },
   predictor: { id: 'predictor', level: 3, name: 'L3 Counter-Predictor' },
 });
 
@@ -316,7 +321,7 @@ function evaluateCandidate(state, player, candidate, context) {
 
     if (pre.owner === opp) {
       enemyHits++;
-      const blockedByArmor = config.fortifyBlocksNonSpear && pre.fortified && shapeClass !== SHAPE_CLASSES.SPEAR;
+      const blockedByArmor = config.fortifyBlocksNonSpear && pre.fortified && (pre.shell || shapeClass !== SHAPE_CLASSES.SPEAR);
       const blockedByBastion = config.homeBaseBastion && baseOwner === opp && pre.bastion;
 
       if (blockedByArmor) {
@@ -584,24 +589,32 @@ function buildEvalContext(state, player, includePrediction) {
 }
 
 /**
- * Choose a valid 5-hex move for `player` at difficulty `level` ('easy' | 'tactical' | 'predictor').
+ * Choose a valid 5-hex move for `player` at difficulty `level` ('easy' | 'tactical' | 'predictor' | 'master').
  */
 export function chooseBotMove(state, player, level = 'tactical', rng = Math.random) {
   state = playerView(state, player);
-  const perClass = level === 'easy' ? 20 : level === 'tactical' ? 28 : 32;
+  const story = player==='B' && Number.isInteger(state.config.encounter);
+  const power = story && forecast(state);
+  const master = level === 'master' || level === 4;
+  const boss = story && state.config.encounter%4===3;
+  const perClass = master ? (boss ? 76 : 52) : level === 'easy' ? 20 : level === 'tactical' ? 28 : 32;
   const candidates = sampleValidCandidates(state, player, perClass, rng);
   if (candidates.length === 0) {
     return autoCompleteMove(state, player, []);
   }
 
   if (level === 'easy' || level === 1) {
+    // Early opponents form up on their own bank before contesting the crown.
+    const opening = story && (state.turn===1 || (state.turn===2 &&
+      (state.config.encounter===4 || rng() < [.85,.60,.45,0,1,.15,.10][state.config.encounter])));
+    const homePlans = opening ? candidates.filter(m=>m.cells.every(c=>c.r<0 || c.r===0 && !getControlPoint(c.q,c.r,state.config.map))) : [];
     let best = candidates[0];
     let bestScore = -Infinity;
-    for (const cand of candidates) {
-      let sc = rng() * 18;
+    for (const cand of homePlans.length?homePlans:candidates) {
+      let sc = rng() * 18 + (story ? storyBias(state,cand,power) * (state.config.encounter===0 ? .12 : .4) : 0);
       for (const c of cand.cells) {
         const cp = getControlPoint(c.q, c.r, state.config.map);
-        if (cp) sc += cp.vp * 1.4;
+        if (cp) sc += cp.vp * (story && state.config.encounter<5 ? .55 : 1.4);
         sc += forwardProgress(player, c.r) * 0.14;
       }
       if (sc > bestScore) {
@@ -612,11 +625,21 @@ export function chooseBotMove(state, player, level = 'tactical', rng = Math.rand
     return best.cells.map((c) => ({ q: c.q, r: c.r }));
   }
 
-  const isPredictor = level === 'predictor' || level === 3;
+  const isPredictor = master || level === 'predictor' || level === 3;
   const context = buildEvalContext(state, player, isPredictor);
 
   const scored = candidates.map((cand) => {
     let base = evaluateCandidate(state, player, cand, context);
+    if (story) {
+      base+=storyBias(state,cand,power);
+      // Experienced bosses defend the crown instead of rushing the back line.
+      if (isPredictor) {
+        for (const {q,r} of cand.cells) {
+          const tile=getCell(state.cells,q,r);
+          if (tile.point) base+=tile.point.vp*(tile.owner===player?4:11);
+        }
+      }
+    }
     if (state.config.arts) {
       // Prioritize an unbroken advance once we reach the river line.
       const distance = (c) => Math.min(...HOME_BASES[getOpponent(player)].map((h) => hexDistance(c, h)));
@@ -624,6 +647,10 @@ export function chooseBotMove(state, player, level = 'tactical', rng = Math.rand
       base += Math.max(0, 6 - front) * (isPredictor ? 11 : 8);
       for (const c of cand.cells)
         if (distance(c) <= 1 && getCell(state.cells, c.q, c.r).owner !== player) base += 6;
+      if ((state.config.forwardStart || story && state.config.encounter%4===3) && state.turn >= 2 && cand.cells.some(({q,r}) => {
+        const tile = getCell(state.cells, q, r);
+        return tile.point?.vp === 1 && tile.owner !== player;
+      })) base += 12;
       if (state.art[player].xp[cand.shapeClass] === 1) base += 2;
     }
     if (state.config.combos && !state.chain[player].includes(cand.shapeClass)) {
@@ -644,6 +671,19 @@ export function chooseBotMove(state, player, level = 'tactical', rng = Math.rand
 
   scored.sort((a, b) => b.score - a.score);
 
+  // Road opponents sometimes pursue a secondary plan. Bosses play their best line.
+  if (story && state.config.difficulty==='easy' && !power && state.config.encounter%4!==3 && level==='tactical') {
+    const chance=[0,0,.58,.46,.28][Math.floor(state.config.encounter/4)];
+    if (rng()<chance) {
+      const pool=scored.filter(({cand})=>storyBias(state,cand,null)>0);
+      if (!pool.length) return scored[0].cand.cells.map(({q,r})=>({q,r}));
+      return pool[Math.floor(rng()*pool.length)].cand.cells.map(({q,r})=>({q,r}));
+    }
+  }
+  if (master) {
+    const plan = anticipate(state, player, scored, context.oppClassProbs, boss, rng);
+    return plan.cells.map(({q,r})=>({q,r}));
+  }
   if (isPredictor && scored.length > 1 && rng() < 0.15) {
     const pool = scored.slice(0, Math.min(6, scored.length));
     const bestByClass = new Map();
@@ -689,4 +729,59 @@ export function botOrder(state, side, move) {
     default:
       return false;
   }
+}
+
+
+// Evaluate both sides on the same public position. A terminal result outweighs
+// any material gain. Otherwise favor points, hard-to-retake objectives and supply.
+export function outcomeScore(state, side, move, response, order=false) {
+  const rival = getOpponent(side);
+  const [a,b] = side==='A' ? [move,response] : [response,move];
+  const {nextState:n} = resolveTurn(state,a,b,{[side]:order});
+  if (n.winner) return n.winner===side ? 1000 : n.winner===rival ? -1000 : 0;
+  let value = (n.vp[side]-n.vp[rival])*20;
+  for (const c of n.cells) {
+    if (!c.owner) continue;
+    const home = getHomeBaseOwner(c.q,c.r);
+    const strength = (c.isolatedTurns ? -0.6 : 1) + (c.point?.vp || 0)*6 +
+      (c.fortified || c.shell ? 1.6 : 0) + (home && home!==c.owner ? 13 : 0);
+    value += c.owner===side ? strength : -strength;
+  }
+  if (state.config.arts) value += 3*(n.art[side].seals-n.art[rival].seals);
+  return value;
+}
+
+function anticipate(state, player, scored, probs, boss, rng) {
+  const rival = getOpponent(player);
+  // A masked board cannot reliably generate anchored enemy placements.
+  if (state.cells.some(c=>c.hidden)) return scored[0].cand;
+  const context = buildEvalContext(state,rival,false);
+  const responses = sampleValidCandidates(state,rival,22,rng)
+    .map(cand=>({cand,score:evaluateCandidate(state,rival,cand,context)}))
+    .sort((a,b)=>b.score-a.score);
+  if (!responses.length) return scored[0].cand;
+  const varied = (list,count) => {
+    const set = new Set(list.slice(0,count));
+    for (const cls of ['SPEAR','SHIELD','PINCER']) {
+      const best=list.find(x=>x.cand.shapeClass===cls);
+      if (best) set.add(best);
+    }
+    return [...set];
+  };
+  const replies=varied(responses,boss?3:1);
+  let best=-Infinity, choice=scored[0].cand;
+  for (const {cand,score} of varied(scored,boss?9:5)) {
+    let total=0, weight=0, worst=Infinity;
+    const order=botOrder(state,player,cand.cells);
+    for (const r of replies) {
+      const w=(.15+probs[r.cand.shapeClass])/(1+(responses[0].score-r.score)/20);
+      const v=outcomeScore(state,player,cand.cells,r.cand.cells,order);
+      total+=v*w;
+      weight+=w;
+      worst=Math.min(worst,v);
+    }
+    const value=.78*total/weight + .22*worst + .24*score;
+    if(value>best) {best=value;choice=cand}
+  }
+  return choice;
 }

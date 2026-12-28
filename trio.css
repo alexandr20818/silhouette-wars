@@ -262,3 +262,16 @@ aside p {
     display: none;
   }
 }
+
+@media (prefers-reduced-motion:no-preference) {
+  #board .draft .hex-poly {animation: trio-stamp .33s ease-out}
+  #board .objective:not(.crater) .hex-text {animation: trio-light 2.1s ease-in-out infinite alternate}
+  @keyframes trio-stamp {
+    from {transform:scale(.62);fill:#fff0bc}
+    62% {transform:scale(1.08)}
+    to {transform:scale(1)}
+  }
+  @keyframes trio-light {
+    to {transform:translateY(-2px);filter:drop-shadow(0 1px 3px #ffcb48)}
+  }
+}

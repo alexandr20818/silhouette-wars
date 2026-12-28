@@ -31,7 +31,7 @@ for (const path of readdirSync('.').filter(p => /\.m?js$/.test(p))) {
 }
 const web = unpack('itch');
 const src = unpack('source');
-for (const path of ['index.html','trio.html','app.js','trio-ui.js','assets/spirits.png','assets/battle.mp3']) assert(web.has(path),path);
+for (const path of ['index.html','trio.html','app.js','atlas.js','chronicle.js','campaign.js','assets/cast-5.jpg','trio-ui.js','assets/spirits.png','assets/battle.mp3']) assert(web.has(path),path);
 for (const path of ['server.js','check-build.mjs','render.yaml','README.md','CONTRIBUTING.md']) {
   assert(!web.has(path),path);
   assert(src.has(path),path);
@@ -44,4 +44,16 @@ for (const [path, data] of web) {
 }
 const offline = readFileSync('dist/Silhouette-Wars.html','utf8');
 for(const key of ['importmap','data:image/png;base64,','data:audio/mpeg;base64,','sw/app.js','sw/trio-ui.js'])assert(offline.includes(key),key);
+for (let n=1;n<=5;n++) {
+  const path='assets/cast-'+n+'.jpg';
+  assert.deepEqual(web.get(path),src.get(path));
+  assert(offline.includes('data:image/jpeg;base64,'+web.get(path).toString('base64')));
+}
+for (const name of ['battle', 'menu', 'win', 'loss']) {
+  const path = 'assets/' + name + '.mp3';
+  const track = readFileSync(path);
+  assert.deepEqual(web.get(path), track, path);
+  assert.deepEqual(src.get(path), track, path);
+  assert(offline.includes('data:audio/mpeg;base64,' + track.toString('base64')), path);
+}
 console.log('Проверены обе сборки ZIP и автономная версия.');

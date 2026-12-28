@@ -152,13 +152,34 @@ export const trials = [
     test: (s, h) => h.classA === 'SHIELD' && h.art.A.filter((k) => k === 'gold').length === 3,
   },
 ];
+// Three independent positions, with a shared four-hex spine.
+const spine = [[-1, 3], [0, 2], [0, 1], [0, 0]];
+const tips = [[-2, 4], [-1, 1], [-1, 0]];
+export const forms = ['SPEAR', 'SHIELD', 'PINCER'].map((cls, i) => ({
+  id: 'form' + i,
+  step: i,
+  name: ['One line, three forms', 'Один строй, три формы'],
+  goal: [
+    ['Add one hex to pierce the shield.', 'Добавь клетку и пробей щит копьём.'],
+    ['Close a triangle to stop the pincers.', 'Замкни треугольник и отрази клещи щитом.'],
+    ['Hook the spear with open pincers.', 'Поймай копьё клещами без треугольника.'],
+  ][i],
+  a: south.slice(0, 2),
+  b: north,
+  fixed: spine,
+  answer: [...spine, tips[i]],
+  rival: [...spine, tips[(i + 1) % 3]].map(([q,r]) => [-q, -r]),
+  test: (s, h) => h.classA === cls && h.clashWinner === 'A' && h.crown === 'A' &&
+    shared(h.moveA, puzzle(s.config.trial, s.config.mirror).fixed) === 4,
+}));
 export function puzzle(id, mirror = false) {
-  const x = trials.find((x) => x.id === id);
+  const x = [...trials, ...forms].find((x) => x.id === id);
   if (!x) return;
   const cells = (arr) => (arr || []).map(([q, r]) => ({ q: mirror ? -q - r : q, r }));
   return {
     ...x,
     mirror,
+    fixed: cells(x.fixed),
     a: cells(x.a),
     b: cells(x.b),
     gold: cells(x.gold),

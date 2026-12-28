@@ -5,7 +5,7 @@ export function offline(files) {
   const assets = {},
     js = {},
     pages = {};
-  const mime = { png: 'image/png', woff2: 'font/woff2', mp3: 'audio/mpeg', txt: 'text/plain' };
+  const mime = { jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2', mp3: 'audio/mpeg', txt: 'text/plain' };
   for (const f of files) {
     if (f.startsWith('assets/'))
       assets[f.slice(7)] = 'data:' + mime[f.split('.').at(-1)] + ';base64,' + readFileSync(f).toString('base64');

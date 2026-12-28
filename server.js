@@ -23,6 +23,7 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.mp3': 'audio/mpeg',
+  '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -267,7 +268,7 @@ const server = http.createServer((req, res) => {
   const fullPath = path.resolve(ROOT_DIR, relPath);
   if (cleanPath === '/health') return res.end('ok');
   if (
-    !/^(?:(?:index|trio)\.html|(?:styles|trio|jam|legends)\.css|(?:app|engine|bot|arts|classifier|match|missions|network|trio-ui|trio|sound|board|words|legends|puzzles)\.js|assets\/[a-zA-Z0-9-]+\.(?:png|mp3|txt|woff2))$/.test(
+    !/^(?:(?:index|trio)\.html|(?:styles|trio|jam|legends)\.css|(?:app|engine|bot|arts|classifier|match|missions|campaign|chronicle|atlas|network|trio-ui|trio|sound|board|words|legends|puzzles)\.js|assets\/[a-zA-Z0-9-]+\.(?:png|jpg|mp3|txt|woff2))$/.test(
       relPath,
     )
   ) {
@@ -298,6 +299,6 @@ server.on('upgrade', (req, socket) => {
   attachWsClient(socket, handleClientMessage, handleClientClose);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.GAME_BIND || undefined, () => {
   console.log(`Silhouette Wars server listening on http://localhost:${PORT} (WS at /ws)`);
 });
